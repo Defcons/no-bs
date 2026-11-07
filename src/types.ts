@@ -17,6 +17,7 @@ export type SetEntry = {
   done?: boolean; // set completed (green) — toggled ONLY by the number badge (value edits deliberately don't; since 1.56.0 finish() records numbers only for done sets)
   prefill?: boolean; // weight is an UNCONFIRMED prefill guess (buildExercises seed) — the UI dims its cue + number until you edit the weight or mark the set done. Transient guidance flag; stripped on save.
   target?: number | null; // the goal weight (kg) for this set = the buildExercises seed (recent best at this position). Stays fixed as you edit `weight` so the border can green above / red below it. Transient guidance; stripped on save.
+  repsTarget?: number | null; // the remembered reps for this set (buildExercises, the rememberReps setting) = the most reps at the seeded weight in this position over the last 4 sessions. The reps border's goal while the weight is not above `target`. Transient guidance; stripped on save.
   note?: string;
   raw?: string; // original token from the sheet, kept for fidelity/debugging
 };

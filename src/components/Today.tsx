@@ -214,6 +214,7 @@ export function Today({
   const strideValRef = useRef(0.72); // latest render-picked stride, for finishNow's treadmill heuristic
   const paceExclBreaks = useSetting<boolean>("paceExcludesBreaks", true);
   const autoDetectBreaks = useSetting<boolean>("autoDetectBreaks", false);
+  const rememberReps = useSetting<boolean>("rememberReps", true);
   const lowHrSoundRef = useRef(lowHrSound);
   lowHrSoundRef.current = lowHrSound;
   const lowHrArmedRef = useRef(false); // seen HR above the threshold since last fire/start
@@ -1137,6 +1138,7 @@ export function Today({
             onRemove={draft.custom || ex.added ? () => removeExercise(i) : undefined}
             onMoveUp={i > 0 ? () => moveExercise(i, -1) : undefined}
             onMoveDown={i < draft.exercises.length - 1 ? () => moveExercise(i, 1) : undefined}
+            rememberReps={rememberReps}
           />
         ))}
         <button className="add-exercise" onClick={addExercise}>

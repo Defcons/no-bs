@@ -31,9 +31,10 @@ type Props = {
   onRemove?: () => void; // custom sessions: remove this exercise
   onMoveUp?: () => void; // reorder within this session only
   onMoveDown?: () => void;
+  rememberReps?: boolean; // the rememberReps setting: on → no "beat it last time" reps tint (the remembered reps say it)
 };
 
-export function ExerciseCard({ exercise, step, history, onChange, onSetDone, bestE1rm, isActive, editableName, units, nameHistory, onRemove, onMoveUp, onMoveDown }: Props) {
+export function ExerciseCard({ exercise, step, history, onChange, onSetDone, bestE1rm, isActive, editableName, units, nameHistory, onRemove, onMoveUp, onMoveDown, rememberReps }: Props) {
   const [showNote, setShowNote] = useState(!!exercise.note);
   const resolved = resolveExercise(exercise.name, exercise.exerciseId);
   const unit = resolved.unit;
@@ -152,11 +153,15 @@ export function ExerciseCard({ exercise, step, history, onChange, onSetDone, bes
     // numbers only for done sets) — that's the "set finished" signal.
     if (patch.done === true && Object.keys(patch).length === 1) onSetDone?.();
   };
-  // Scheme's target reps (null for "Max"): the rep-vs-target border cue + new-set default.
+  // Scheme's target reps (null for "Max"): the new-set default and the reps goal's fallback.
   const defReps = typeof exercise.scheme.reps === "number" ? exercise.scheme.reps : null;
+  // A set's reps goal (the border cue + "aim"): its remembered reps, unless you made it
+  // heavier than its prefill (or nothing was remembered) — then the scheme's reps.
+  const repGoal = (s: SetEntry) => (s.repsTarget != null && (s.weight ?? 0) <= (s.target ?? 0) ? s.repsTarget : defReps);
   // "What's next" cue on the current exercise: the first set still to log + its target.
   const nextSetIdx = exercise.sets.findIndex((s) => !s.done);
-  const repTarget = exercise.scheme.reps === "Max" ? "Max" : defReps != null ? String(defReps) : null;
+  const nextGoal = nextSetIdx >= 0 ? repGoal(exercise.sets[nextSetIdx]) : defReps;
+  const repTarget = exercise.scheme.reps === "Max" ? "Max" : nextGoal != null ? String(nextGoal) : null;
   const repBased = unit !== "time" && unit !== "distance";
   const addSet = () => {
     const last = exercise.sets.at(-1);
@@ -348,12 +353,12 @@ export function ExerciseCard({ exercise, step, history, onChange, onSetDone, bes
               step={step}
               unit={unit}
               units={units}
-              defaultReps={defReps}
+              defaultReps={repGoal(s)}
               active={isActive && i === exercise.sets.findIndex((x) => !x.done)}
               isPr={i === prIndex}
               prevWeight={prev?.sets[i]?.weight ?? prev?.sets.at(-1)?.weight ?? null}
               prevNote={prev?.sets[i]?.note ?? null}
-              prevReps={prev?.sets[i]?.reps ?? null}
+              prevReps={rememberReps ? null : prev?.sets[i]?.reps ?? null}
               onChange={(p) => patchSet(i, p)}
             />
           ))}

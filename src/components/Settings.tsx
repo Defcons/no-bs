@@ -188,6 +188,7 @@ export function Settings({
   const [exactAlarm, setExactAlarm] = useState<ExactAlarm>("unsupported");
   const [includeAltWeekly, setIncludeAltWeekly] = useState(false);
   const [paceExclBreaks, setPaceExclBreaks] = useState(true);
+  const [rememberReps, setRememberReps] = useState(true);
   const [autoDetectBreaks, setAutoDetectBreaks] = useState(false);
   const [haptics, setHaptics] = useState(true);
   const [lowHrWarn, setLowHrWarn] = useState(false);
@@ -256,6 +257,7 @@ export function Settings({
     exactAlarmStatus().then(setExactAlarm);
     getSetting<boolean>("includeAltInWeekly", false).then(setIncludeAltWeekly);
     getSetting<boolean>("paceExcludesBreaks", true).then(setPaceExclBreaks);
+    getSetting<boolean>("rememberReps", true).then(setRememberReps);
     getSetting<boolean>("autoDetectBreaks", false).then(setAutoDetectBreaks);
     getSetting<boolean>("haptics", true).then(setHaptics);
     getSetting<boolean>("lowHrWarn", false).then(setLowHrWarn);
@@ -625,6 +627,22 @@ export function Settings({
           </div>
           <p className="muted tiny">Default for all exercises — override per exercise when creating/editing a workout.</p>
         </div>
+
+        <ToggleRow
+          label="Remember reps"
+          checked={rememberReps}
+          onChange={() => {
+            const v = !rememberReps;
+            setRememberReps(v);
+            setSetting("rememberReps", v);
+          }}
+        >
+          <p className="muted tiny">
+            On by default. Each set starts at the most reps you did at that weight in recent workouts, so going from
+            3×10 to 3×15 carries over. A heavier weight starts at the workout's reps again. Turn off to always start at the
+            workout's reps.
+          </p>
+        </ToggleRow>
 
         <div className="setting">
           <label>Weekly goal (workouts / week)</label>

@@ -100,10 +100,12 @@ export function wElapsedMs(d: Pick<Draft, "wAccumMs" | "wRunning" | "wSegStart">
 // NORMAL-reps weight lifted at that position across the last 4 sessions of this
 // exercise (so set 1 gets its own recent best, etc. — keeping your ramp). Guidance
 // only: since 1.56.0 only DONE sets save their numbers. `history` = this day-type's
-// past sessions, newest first.
-function buildExercises(tpl: DayTemplate, history: StoredWorkout[]): ExercisePerf[] {
+// past sessions, newest first. `rememberReps` (the setting, on by default) also seeds
+// each set's reps from history — see `repsAt` below.
+export function buildExercises(tpl: DayTemplate, history: StoredWorkout[], rememberReps = true): ExercisePerf[] {
   return tpl.exercises.map((e) => {
-    const eid = resolveExercise(e.name, e.exerciseId).id;
+    const resolved = resolveExercise(e.name, e.exerciseId);
+    const eid = resolved.id;
     const nSets = e.scheme.sets ?? 3;
     const defReps = typeof e.scheme.reps === "number" ? e.scheme.reps : null;
     // The last 4 sessions that actually logged a weight for this exercise (newest
@@ -138,13 +140,48 @@ function buildExercises(tpl: DayTemplate, history: StoredWorkout[]): ExercisePer
       const prevAtPos = prevSets?.[i];
       return best ?? (prevAtPos && normal(prevAtPos) ? (prevAtPos.weight as number) : null) ?? topNormal;
     });
+    // Rep memory (progressive overload on reps): a set starts at the MOST reps you did
+    // at its seeded weight in that same position over the last 4 sessions that logged
+    // this exercise — so 3×10 → 3×12 → 3×15 at one weight carries over, and a heavier
+    // seed (no reps at it yet) starts back at the scheme reps. Only sets at or above the
+    // scheme reps count, so it never starts below the scheme. A bodyweight move with no
+    // added weight matches its plain-BW sets. Numeric schemes only (not "Max").
+    const bw = resolved.unit === "bodyweight";
+    const repHistory: SetEntry[][] = [];
+    if (rememberReps && defReps != null) {
+      for (const w of history) {
+        const p = w.exercises.find((x) => resolveExercise(x.name, x.exerciseId).id === eid);
+        if (p && p.sets.some((s) => s.reps != null)) {
+          repHistory.push(p.sets);
+          if (repHistory.length >= 4) break;
+        }
+      }
+    }
+    const repsAt = (i: number, weight: number | null): number | null => {
+      if (defReps == null || (weight == null && !bw)) return null;
+      let best: number | null = null;
+      for (const sets of repHistory) {
+        const s = sets[i];
+        if (!s || s.reps == null || s.reps < defReps || (s.weight ?? 0) !== (weight ?? 0)) continue;
+        if (best == null || s.reps > best) best = s.reps;
+      }
+      return best;
+    };
     // Mark a seeded weight as an unconfirmed prefill so the card dims its cue + number
     // until the user edits the weight or ticks the set done (SetInput).
-    const sets: SetEntry[] = seed.map((w) => {
+    const sets: SetEntry[] = seed.map((w, i) => {
       const weight = w ?? topNormal;
+      const remembered = repsAt(i, weight);
       // `target` = the same seed value, kept as the fixed goal so the set's weight
       // border greens above / reds below it even after the user edits the kilos.
-      return { id: uid(), weight, reps: defReps, ...(weight != null ? { prefill: true, target: weight } : {}) };
+      // `repsTarget` = the remembered reps, the reps border's goal (ExerciseCard).
+      return {
+        id: uid(),
+        weight,
+        reps: remembered ?? defReps,
+        ...(weight != null ? { prefill: true, target: weight } : {}),
+        ...(remembered != null ? { repsTarget: remembered } : {}),
+      };
     });
     return { id: uid(), name: e.name, exerciseId: e.exerciseId, scheme: e.scheme, step: e.step, sets };
   });
@@ -252,13 +289,14 @@ export function useActiveWorkout() {
     const history = (await db.workouts.where("dayName").equals(tpl.name).toArray()).sort((a, b) =>
       b.date.localeCompare(a.date),
     );
+    const rememberReps = await getSetting<boolean>("rememberReps", true);
     const now = Date.now();
     const d: Draft = {
       startedAt: now,
       date: isoNow(),
       dayName: tpl.name,
       templateId: tpl.id,
-      exercises: buildExercises(tpl, history),
+      exercises: buildExercises(tpl, history, rememberReps),
       wRunning: false, // starts on Start button or first weight/rep edit
       wAccumMs: 0,
       wSegStart: now,
@@ -458,8 +496,8 @@ export function useActiveWorkout() {
               )
               .map((ex) => ({
                 ...ex,
-                // Drop the transient `prefill`/`target` UI guidance from every saved set.
-                sets: ex.sets.map(({ prefill: _pf, target: _t, ...s }) =>
+                // Drop the transient `prefill`/`target`/`repsTarget` UI guidance from every saved set.
+                sets: ex.sets.map(({ prefill: _pf, target: _t, repsTarget: _rt, ...s }) =>
                   s.done ? s : { ...s, weight: null, reps: null, seconds: null, distanceM: null, assist: null },
                 ),
               })),

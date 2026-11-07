@@ -16,7 +16,8 @@ import { localDay, noteLines } from "../src/lib/format";
 import { restoreDedup } from "../src/lib/workbook";
 import { isRunningCadence, stepsBetween, strideSample } from "../src/lib/pedometer";
 import { segmentsFromCadence, segmentsFromTrack } from "../src/lib/segments";
-import type { StepSample, TrackPoint, WorkoutBreak } from "../src/types";
+import { buildExercises } from "../src/lib/useActiveWorkout";
+import type { DayTemplate, StepSample, TrackPoint, WorkoutBreak } from "../src/types";
 import type { StoredWorkout } from "../src/db";
 
 let fails = 0;
@@ -368,6 +369,54 @@ console.log("— stride and interval bands (2026-09-27 LOG-7 / LOG-8) —");
   let y2 = 0;
   for (let i = 0; i < 900; i++) { y2 += i < 600 ? 1.4 : 3.0; wr.push({ t: T0 + i * 1000, lat: 58.97 + (y2 + gauss(r2) * 5) / 111320, lng: 5.73 + (gauss(r2) * 5) / 57360, acc: 15 }); }
   check("a noisy walk then a run reads walk,run", kinds(segmentsFromTrack(wr)) === "walk,run", kinds(segmentsFromTrack(wr)));
+}
+
+console.log("— rep memory (buildExercises, rememberReps) —");
+{
+  const tpl = (name: string, reps: number | "Max", sets = 3): DayTemplate => ({ name: "Push", order: 0, exercises: [{ name, scheme: { sets, reps } }] });
+  const session = (date: string, name: string, sets: [number | null, number][]): StoredWorkout => ({
+    date,
+    dayName: "Push",
+    exercises: [{ name, scheme: { sets: sets.length, reps: 10 }, sets: sets.map(([weight, reps]) => ({ weight, reps, done: true })) }],
+  });
+  const show = (b: ReturnType<typeof buildExercises>) => b[0].sets.map((s) => `${s.weight}x${s.reps}`).join(",");
+  // 3×10 → 3×12 at one weight: the 12s carry over and become the reps goal.
+  const up = buildExercises(tpl("Bench Press", 10), [
+    session("2026-11-05T17:00:00Z", "Bench Press", [[20, 12], [20, 12], [20, 12]]),
+    session("2026-11-02T17:00:00Z", "Bench Press", [[20, 10], [20, 10], [20, 10]]),
+  ]);
+  check("same weight: reps carry (20x12)", show(up) === "20x12,20x12,20x12", show(up));
+  check("same weight: repsTarget = remembered reps", up[0].sets.every((s) => s.repsTarget === 12));
+  // Heavier after 3×15: the heavier seed starts at its own reps (10), not the old 15.
+  const heavier = buildExercises(tpl("Bench Press", 10), [
+    session("2026-11-05T17:00:00Z", "Bench Press", [[22.5, 10], [22.5, 10], [22.5, 10]]),
+    session("2026-11-02T17:00:00Z", "Bench Press", [[20, 15], [20, 15], [20, 15]]),
+  ]);
+  check("heavier weight starts back at the scheme reps", show(heavier) === "22.5x10,22.5x10,22.5x10", show(heavier));
+  // A sub-target grind at a heavier weight neither seeds the weight nor the reps.
+  const grind = buildExercises(tpl("Bench Press", 10), [
+    session("2026-11-05T17:00:00Z", "Bench Press", [[22.5, 8], [22.5, 8], [22.5, 8]]),
+    session("2026-11-02T17:00:00Z", "Bench Press", [[20, 12], [20, 12], [20, 12]]),
+  ]);
+  check("a sub-target set never seeds reps", show(grind) === "20x12,20x12,20x12", show(grind));
+  // Per position: a 12/11/10 ramp keeps its shape.
+  const ramp = buildExercises(tpl("Bench Press", 10), [session("2026-11-05T17:00:00Z", "Bench Press", [[20, 12], [20, 11], [20, 10]])]);
+  check("per-position reps (12,11,10)", show(ramp) === "20x12,20x11,20x10", show(ramp));
+  // The best reps at that weight over the last 4 sessions, not just the last one.
+  const best = buildExercises(tpl("Bench Press", 10), [
+    session("2026-11-05T17:00:00Z", "Bench Press", [[20, 11], [20, 11], [20, 11]]),
+    session("2026-11-02T17:00:00Z", "Bench Press", [[20, 13], [20, 13], [20, 13]]),
+  ]);
+  check("best reps at the weight over recent sessions", show(best) === "20x13,20x13,20x13", show(best));
+  // Setting off: reps start at the scheme, no reps goal.
+  const off = buildExercises(tpl("Bench Press", 10), [session("2026-11-05T17:00:00Z", "Bench Press", [[20, 12], [20, 12], [20, 12]])], false);
+  check("rememberReps off: scheme reps", show(off) === "20x10,20x10,20x10" && off[0].sets.every((s) => s.repsTarget == null), show(off));
+  // Bodyweight with no added weight: plain-BW sets carry their reps.
+  const bw = buildExercises(tpl("Pull-up", 8), [session("2026-11-05T17:00:00Z", "Pull-up", [[null, 10], [null, 9], [null, 7]])]);
+  check("bodyweight reps carry, below-scheme set does not", show(bw) === "nullx10,nullx9,nullx8", show(bw));
+  // "Max" schemes are left alone.
+  const max = buildExercises(tpl("Bench Press", "Max"), [session("2026-11-05T17:00:00Z", "Bench Press", [[20, 12], [20, 12], [20, 12]])]);
+  check("Max scheme: no remembered reps", max[0].sets.every((s) => s.reps == null && s.repsTarget == null), show(max));
 }
 
 process.exitCode = fails ? 1 : 0;

@@ -16,7 +16,7 @@ type Props = {
   step: number; // +/- increment in kg
   unit?: ExerciseUnit; // exercise unit (default weight)
   units?: WeightUnit; // weight display/entry unit (kg default)
-  defaultReps?: number | null; // scheme's target reps — border greens if you beat it, reds if under
+  defaultReps?: number | null; // this set's reps goal (remembered reps, else the scheme's) — border greens if you beat it, reds if under
   active?: boolean; // the next set to log (first not-done) — subtle outline
   isPr?: boolean; // this set is a new all-time est-1RM PR — gold celebratory badge
   prevWeight?: number | null; // last session's weight (kg), shown as ghost hint
@@ -150,6 +150,7 @@ export function SetInput({ index, set, step, unit = "weight", units = "kg", defa
   // Last time you beat the scheme's target reps on this set → a faint "last week"
   // tint on the reps field (only until you log this set's reps). Reps prefill AT the
   // target, so "not logged yet" = still at the target (or blank) and not ticked done.
+  // Only with the rememberReps setting off (ExerciseCard passes prevReps only then).
   const repsPrevBeat =
     !done && (set.reps == null || set.reps === defaultReps) && prevReps != null && defaultReps != null && prevReps > defaultReps;
 
