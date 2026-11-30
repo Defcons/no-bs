@@ -22,7 +22,7 @@ Vite + React + TypeScript · Dexie (IndexedDB) · Capacitor (Android) · self-ho
 ```bash
 npm install
 npm run dev        # web dev server
-npx tsc --noEmit   # typecheck
+npx tsc -b         # typecheck
 npm run build      # production build (PWA)
 ```
 
