@@ -44,5 +44,10 @@
 # not apply a library's own rules to the app.
 -keep class ee.forgr.capacitor_updater.** { *; }
 
+# WorkManager (pulled in by the Capgo updater) builds its Room database by reflection. Room 2.6's
+# own rule keeps the class only, and since AGP 9 (strict full-mode keep rules) that no longer keeps
+# the constructor: the app crashed at startup without this.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+
 # Cordova bridge classes (capacitor-cordova-android-plugins), loaded by name from config.xml.
 -keep public class * extends org.apache.cordova.CordovaPlugin { public <methods>; public <fields>; }
