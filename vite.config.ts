@@ -35,5 +35,5 @@ export default defineConfig({
       },
     }),
   ],
-  server: { host: true },
+  // The dev server listens on this machine only. To open it from a phone on the same network: npm run dev -- --host
 });
